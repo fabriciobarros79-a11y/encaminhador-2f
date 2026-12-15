@@ -15,7 +15,7 @@ import smtplib
 import ssl
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from email import policy
 from email.header import decode_header, make_header
 from email.message import EmailMessage
@@ -246,12 +246,37 @@ def diagnostico(msg) -> str:
             f"img_link_externo={img_url} img_ref_cid={img_cid_ref}")
 
 
+def filtrar_por_horario(imap, uids, corte):
+    """Mantem so os e-mails recebidos a partir do horario de corte (fuso de Brasilia)."""
+    ok = []
+    for i in range(0, len(uids), 200):
+        lote = b",".join(uids[i:i + 200]).decode()
+        typ, resp = imap.uid("FETCH", lote, "(INTERNALDATE)")
+        for linha in resp or []:
+            if isinstance(linha, tuple):
+                linha = linha[0]
+            if not isinstance(linha, bytes):
+                continue
+            m = re.search(rb"UID (\d+)", linha)
+            d = re.search(rb'INTERNALDATE "([^"]+)"', linha)
+            if not (m and d):
+                continue
+            try:
+                recebido = datetime.strptime(d.group(1).decode().strip(), "%d-%b-%Y %H:%M:%S %z")
+            except ValueError:
+                continue
+            if recebido >= corte:
+                ok.append(m.group(1))
+    return sorted(set(ok), key=int)
+
+
 # ---------------- Execucao ----------------
 def main():
     if not INICIO:
         print("ERRO: defina INICIO (dd/mm/aaaa) no arquivo .yml")
         sys.exit(1)
     inicio = datetime.strptime(INICIO, "%d/%m/%Y")
+    corte = inicio.replace(tzinfo=timezone(timedelta(hours=-3)))  # 00:00 de Brasilia
 
     pasta_msg = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mensagem.txt")
     with open(pasta_msg, encoding="utf-8") as f:
@@ -276,12 +301,13 @@ def main():
     respondidos = ja_respondidos(imap, pasta_resp)
 
     imap.select("INBOX")
-    criterios = ["SINCE", data_imap(inicio)]
+    criterios = ["SINCE", data_imap(inicio - timedelta(days=1))]
     if SOMENTE_REMETENTE:
         criterios += ["FROM", SOMENTE_REMETENTE]
         print("Filtro de teste ativo: tratando apenas um remetente")
     typ, dados = imap.uid("SEARCH", None, *criterios)
     uids = dados[0].split() if typ == "OK" and dados and dados[0] else []
+    uids = filtrar_por_horario(imap, uids, corte) if uids else []
     uids = uids[:MAX_POR_EXECUCAO]
     print(f"{len(uids)} e-mail(s) novo(s) na caixa de entrada" + (" [MODO TESTE: nada sera enviado]" if MODO_TESTE else ""))
     if not uids:
