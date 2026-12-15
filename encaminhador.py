@@ -241,7 +241,7 @@ def main():
         sys.exit(1)
 
     imap = conectar_imap()
-    caps = {c.decode().upper() for c in imap.capabilities}
+    caps = {(c if isinstance(c, str) else c.decode()).upper() for c in imap.capabilities}
     pasta_enc = nome_pasta(imap, PASTA_ENCAMINHADOS)
     pasta_resp = nome_pasta(imap, PASTA_RESPOSTAS)
     if not MODO_TESTE:
