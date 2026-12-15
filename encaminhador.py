@@ -36,6 +36,7 @@ PREFIXO_ASSUNTO = os.environ.get("PREFIXO_ASSUNTO", "[2F]")
 PASTA_ENCAMINHADOS = "Encaminhados"
 PASTA_RESPOSTAS = "AutoRespostas"
 MAX_POR_EXECUCAO = 200
+SOMENTE_REMETENTE = os.environ.get("SOMENTE_REMETENTE", "").strip()  # teste: trata so e-mails deste remetente
 
 MESES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -251,7 +252,11 @@ def main():
     respondidos = ja_respondidos(imap, pasta_resp)
 
     imap.select("INBOX")
-    typ, dados = imap.uid("SEARCH", None, "SINCE", data_imap(inicio))
+    criterios = ["SINCE", data_imap(inicio)]
+    if SOMENTE_REMETENTE:
+        criterios += ["FROM", SOMENTE_REMETENTE]
+        print("Filtro de teste ativo: tratando apenas um remetente")
+    typ, dados = imap.uid("SEARCH", None, *criterios)
     uids = dados[0].split() if typ == "OK" and dados and dados[0] else []
     uids = uids[:MAX_POR_EXECUCAO]
     print(f"{len(uids)} e-mail(s) novo(s) na caixa de entrada" + (" [MODO TESTE: nada sera enviado]" if MODO_TESTE else ""))
