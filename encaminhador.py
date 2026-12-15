@@ -200,12 +200,15 @@ def deve_responder(msg) -> str:
     return end
 
 
-def montar_resposta(msg_original, para: str, corpo: str) -> EmailMessage:
+def montar_resposta(msg_original, para: str, corpo: str, assunto_fixo: str = "") -> EmailMessage:
     r = EmailMessage()
     r["From"] = USUARIO
     r["To"] = para
-    assunto = texto(msg_original.get("Subject", "")).strip()
-    r["Subject"] = assunto if assunto.lower().startswith("re:") else f"Re: {assunto}".strip()
+    if assunto_fixo:
+        r["Subject"] = assunto_fixo
+    else:
+        assunto = texto(msg_original.get("Subject", "")).strip()
+        r["Subject"] = assunto if assunto.lower().startswith("re:") else f"Re: {assunto}".strip()
     r["Date"] = formatdate(localtime=True)
     r["Message-ID"] = make_msgid(domain=USUARIO.split("@")[-1])
     r["Auto-Submitted"] = "auto-replied"          # padrao RFC 3834: evita loop de respostas
@@ -228,6 +231,11 @@ def main():
     pasta_msg = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mensagem.txt")
     with open(pasta_msg, encoding="utf-8") as f:
         corpo_resposta = f.read().strip()
+    assunto_resposta = ""
+    primeira, _, resto = corpo_resposta.partition("\n")
+    if primeira.lower().startswith("assunto:"):
+        assunto_resposta = primeira.split(":", 1)[1].strip()
+        corpo_resposta = resto.strip()
     if not corpo_resposta:
         print("ERRO: mensagem.txt esta vazio")
         sys.exit(1)
@@ -284,7 +292,7 @@ def main():
             mover(imap, u, pasta_enc, caps)
             # 3) resposta padrao
             if responder:
-                r = montar_resposta(original, para, corpo_resposta)
+                r = montar_resposta(original, para, corpo_resposta, assunto_resposta)
                 smtp.send_message(r)
                 imap.append(pasta_resp, r"(\Seen)", imaplib.Time2Internaldate(time.time()),
                             r.as_bytes(policy=policy.SMTP))
