@@ -114,7 +114,7 @@ def ja_respondidos(imap, pasta):
     typ, _ = imap.select(pasta, readonly=True)
     if typ != "OK":
         return enderecos
-    desde = data_imap(datetime.utcnow() - timedelta(days=DIAS_ENTRE_RESPOSTAS))
+    desde = data_imap(datetime.now() - timedelta(days=DIAS_ENTRE_RESPOSTAS))
     typ, dados = imap.uid("SEARCH", None, "SINCE", desde)
     uids = dados[0].split() if typ == "OK" and dados and dados[0] else []
     for i in range(0, len(uids), 100):
@@ -222,6 +222,30 @@ def montar_resposta(msg_original, para: str, corpo: str, assunto_fixo: str = "")
     return r
 
 
+def diagnostico(msg) -> str:
+    """Resumo da estrutura do e-mail (sem enderecos nem conteudo)."""
+    partes = imgs_cid = anexos = img_url = img_cid_ref = 0
+    for p in msg.walk():
+        if p.is_multipart():
+            continue
+        partes += 1
+        ct = p.get_content_type()
+        disp = (p.get("Content-Disposition") or "").lower()
+        if "attachment" in disp:
+            anexos += 1
+        elif ct.startswith("image/"):
+            imgs_cid += 1
+        if ct == "text/html":
+            try:
+                html = (p.get_payload(decode=True) or b"").decode(p.get_content_charset() or "utf-8", "replace")
+            except Exception:
+                html = ""
+            img_url += len(re.findall(r'<img[^>]+src=["\']?https?:', html, re.I))
+            img_cid_ref += len(re.findall(r'<img[^>]+src=["\']?cid:', html, re.I))
+    return (f"partes={partes} imagens_embutidas={imgs_cid} anexos={anexos} "
+            f"img_link_externo={img_url} img_ref_cid={img_cid_ref}")
+
+
 # ---------------- Execucao ----------------
 def main():
     if not INICIO:
@@ -283,6 +307,8 @@ def main():
             original = email.message_from_bytes(bruto, policy=policy.compat32)
             para = deve_responder(original)
             responder = bool(para) and para not in respondidos
+            if SOMENTE_REMETENTE:
+                print("Estrutura do e-mail:", diagnostico(original))
 
             if MODO_TESTE:
                 enc += 1
@@ -291,14 +317,18 @@ def main():
                 continue
 
             # 1) encaminha (se falhar, o e-mail fica na caixa e tenta de novo na proxima)
-            smtp.sendmail(USUARIO, [DESTINO], montar_encaminhamento_seguro(bruto))
+            recusados = smtp.sendmail(USUARIO, [DESTINO], montar_encaminhamento_seguro(bruto))
+            if recusados:
+                print("Aviso: servidor recusou o encaminhamento")
             enc += 1
             # 2) tira da caixa de entrada (vai para "Encaminhados", nada e apagado)
             mover(imap, u, pasta_enc, caps)
             # 3) resposta padrao
             if responder:
                 r = montar_resposta(original, para, corpo_resposta, assunto_resposta)
-                smtp.send_message(r)
+                recusados = smtp.send_message(r)
+                if recusados:
+                    print("Aviso: servidor recusou a resposta automatica")
                 imap.append(pasta_resp, r"(\Seen)", imaplib.Time2Internaldate(time.time()),
                             r.as_bytes(policy=policy.SMTP))
                 respondidos.add(para)
