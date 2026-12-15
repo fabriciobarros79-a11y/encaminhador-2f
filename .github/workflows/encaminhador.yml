@@ -19,9 +19,8 @@ jobs:
         run: python3 encaminhador.py
         env:
           # ====== EDITE AQUI ======
-          INICIO: "14/12/2026"          # so trata e-mails recebidos a partir desta data
+          INICIO: "15/12/2026"          # so trata e-mails recebidos a partir das 00:00 (Brasilia) desta data
           MODO_TESTE: "0"               # 1 = so conta, nao envia nada | 0 = funcionando de verdade
-          SOMENTE_REMETENTE: "fabricio.barros79@gmail.com"   # teste: apagar esta linha para tratar todos
           DIAS_ENTRE_RESPOSTAS: "7"     # mesmo remetente so recebe a resposta 1x a cada 7 dias (0 = sempre)
           IMAP_PORTA: "993"
           SMTP_PORTA: "465"
