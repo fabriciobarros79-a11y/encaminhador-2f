@@ -36,6 +36,9 @@ PREFIXO_ASSUNTO = os.environ.get("PREFIXO_ASSUNTO", "[2F]")
 PASTA_ENCAMINHADOS = "Encaminhados"
 PASTA_RESPOSTAS = "AutoRespostas"
 MAX_POR_EXECUCAO = 200
+RESPONDER = os.environ.get("RESPONDER", "1").strip() == "1"   # 0 = nao envia resposta automatica
+LOOP_MINUTOS = int(os.environ.get("LOOP_MINUTOS", "0"))         # quanto tempo cada execucao fica ligada
+INTERVALO_SEGUNDOS = int(os.environ.get("INTERVALO_SEGUNDOS", "180"))
 SOMENTE_REMETENTE = os.environ.get("SOMENTE_REMETENTE", "").strip()  # teste: trata so e-mails deste remetente
 
 MESES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -271,24 +274,25 @@ def filtrar_por_horario(imap, uids, corte):
 
 
 # ---------------- Execucao ----------------
-def main():
+def processar():
     if not INICIO:
         print("ERRO: defina INICIO (dd/mm/aaaa) no arquivo .yml")
         sys.exit(1)
     inicio = datetime.strptime(INICIO, "%d/%m/%Y")
     corte = inicio.replace(tzinfo=timezone(timedelta(hours=-3)))  # 00:00 de Brasilia
 
-    pasta_msg = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mensagem.txt")
-    with open(pasta_msg, encoding="utf-8") as f:
-        corpo_resposta = f.read().strip()
-    assunto_resposta = ""
-    primeira, _, resto = corpo_resposta.partition("\n")
-    if primeira.lower().startswith("assunto:"):
-        assunto_resposta = primeira.split(":", 1)[1].strip()
-        corpo_resposta = resto.strip()
-    if not corpo_resposta:
-        print("ERRO: mensagem.txt esta vazio")
-        sys.exit(1)
+    corpo_resposta = assunto_resposta = ""
+    if RESPONDER:
+        pasta_msg = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mensagem.txt")
+        with open(pasta_msg, encoding="utf-8") as f:
+            corpo_resposta = f.read().strip()
+        primeira, _, resto = corpo_resposta.partition("\n")
+        if primeira.lower().startswith("assunto:"):
+            assunto_resposta = primeira.split(":", 1)[1].strip()
+            corpo_resposta = resto.strip()
+        if not corpo_resposta:
+            print("ERRO: mensagem.txt esta vazio")
+            sys.exit(1)
 
     imap = conectar_imap()
     caps = {(c if isinstance(c, str) else c.decode()).upper() for c in imap.capabilities}
@@ -298,7 +302,7 @@ def main():
         garantir_pasta(imap, pasta_enc)
         garantir_pasta(imap, pasta_resp)
 
-    respondidos = ja_respondidos(imap, pasta_resp)
+    respondidos = ja_respondidos(imap, pasta_resp) if RESPONDER else set()
 
     imap.select("INBOX")
     criterios = ["SINCE", data_imap(inicio - timedelta(days=1))]
@@ -309,10 +313,10 @@ def main():
     uids = dados[0].split() if typ == "OK" and dados and dados[0] else []
     uids = filtrar_por_horario(imap, uids, corte) if uids else []
     uids = uids[:MAX_POR_EXECUCAO]
-    print(f"{len(uids)} e-mail(s) novo(s) na caixa de entrada" + (" [MODO TESTE: nada sera enviado]" if MODO_TESTE else ""))
     if not uids:
         imap.logout()
         return
+    print(time.strftime("%d/%m %H:%M UTC") + f" - {len(uids)} e-mail(s) novo(s) na caixa de entrada" + (" [MODO TESTE: nada sera enviado]" if MODO_TESTE else ""))
 
     smtp = None
     if not MODO_TESTE:
@@ -332,7 +336,7 @@ def main():
                 continue
             original = email.message_from_bytes(bruto, policy=policy.compat32)
             para = deve_responder(original)
-            responder = bool(para) and para not in respondidos
+            responder = RESPONDER and bool(para) and para not in respondidos
             if SOMENTE_REMETENTE:
                 print("Estrutura do e-mail:", diagnostico(original))
 
@@ -369,8 +373,29 @@ def main():
     if smtp:
         smtp.quit()
     imap.logout()
-    if falhas and not enc:
-        sys.exit(1)
+
+
+def main():
+    fim = time.time() + LOOP_MINUTOS * 60
+    rodadas = 0
+    while True:
+        rodadas += 1
+        try:
+            processar()
+        except imaplib.IMAP4.error as e:
+            if "AUTHENTICATIONFAILED" in str(e).upper():
+                print("ERRO: o servidor recusou usuario/senha. Atualize EMAIL_SENHA no GitHub.")
+                sys.exit(1)
+            print(f"Falha na rodada: {type(e).__name__}")
+        except smtplib.SMTPAuthenticationError:
+            print("ERRO: o servidor de envio recusou usuario/senha. Atualize EMAIL_SENHA no GitHub.")
+            sys.exit(1)
+        except Exception as e:
+            print(f"Falha na rodada (tenta de novo na proxima): {type(e).__name__}")
+        if time.time() + INTERVALO_SEGUNDOS > fim:
+            break
+        time.sleep(INTERVALO_SEGUNDOS)
+    print(f"Fim desta execucao: {rodadas} verificacao(oes).")
 
 
 if __name__ == "__main__":
