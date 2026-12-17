@@ -2,6 +2,50 @@ name: Encaminhador 2F
 
 on:
   schedule:
+    - cron: "*/15 * * * *"   # reserva: religa o robo se a corrente parar
+  workflow_dispatch:          # botao "Run workflow" para rodar na hora
+
+permissions:
+  contents: read
+  actions: write              # permite o robo disparar a proxima execucao
+
+concurrency:
+  group: encaminhador-2f
+  cancel-in-progress: false
+
+jobs:
+  encaminhar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificar e encaminhar e-mails (fica ligado ~5h40)
+        run: python3 encaminhador.py
+        env:
+          # ====== EDITE AQUI ======
+          INICIO: "15/12/2026"          # so trata e-mails recebidos a partir das 00:00 (Brasilia) desta data
+          MODO_TESTE: "0"               # 1 = so conta, nao envia nada | 0 = funcionando de verdade
+          RESPONDER: "0"                # 0 = so encaminha (resposta automatica feita pelo servidor) | 1 = robo responde
+          LOOP_MINUTOS: "340"           # quanto tempo cada execucao fica verificando
+          INTERVALO_SEGUNDOS: "180"     # verifica a cada 3 minutos
+          DIAS_ENTRE_RESPOSTAS: "7"
+          IMAP_PORTA: "993"
+          SMTP_PORTA: "465"
+          # ====== NAO EDITE (vem dos Secrets) ======
+          EMAIL_USUARIO: ${{ secrets.EMAIL_USUARIO }}
+          EMAIL_SENHA: ${{ secrets.EMAIL_SENHA }}
+          IMAP_SERVIDOR: ${{ secrets.IMAP_SERVIDOR }}
+          SMTP_SERVIDOR: ${{ secrets.SMTP_SERVIDOR }}
+          EMAIL_DESTINO: ${{ secrets.EMAIL_DESTINO }}
+      - name: Disparar a proxima execucao
+        if: success()
+        run: gh workflow run encaminhador.yml --ref main --repo ${{ github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+name: Encaminhador 2F
+
+on:
+  schedule:
     - cron: "*/10 * * * *"   # a cada 10 minutos
   workflow_dispatch:          # botao "Run workflow" para rodar na hora
 
