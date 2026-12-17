@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Verificar e encaminhar e-mails (fica ligado ~5h40)
-        run: python3 encaminhador.py
+        run: python3 -u encaminhador.py
         env:
           # ====== EDITE AQUI ======
           INICIO: "16/12/2026"          # so trata e-mails recebidos a partir das 00:00 (Brasilia) desta data
