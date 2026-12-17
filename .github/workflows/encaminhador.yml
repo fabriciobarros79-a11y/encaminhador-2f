@@ -23,7 +23,7 @@ jobs:
         run: python3 encaminhador.py
         env:
           # ====== EDITE AQUI ======
-          INICIO: "15/12/2026"          # so trata e-mails recebidos a partir das 00:00 (Brasilia) desta data
+          INICIO: "16/12/2026"          # so trata e-mails recebidos a partir das 00:00 (Brasilia) desta data
           MODO_TESTE: "0"               # 1 = so conta, nao envia nada | 0 = funcionando de verdade
           RESPONDER: "0"                # 0 = so encaminha (resposta automatica feita pelo servidor) | 1 = robo responde
           LOOP_MINUTOS: "340"           # quanto tempo cada execucao fica verificando
