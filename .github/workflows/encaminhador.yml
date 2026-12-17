@@ -42,35 +42,3 @@ jobs:
         run: gh workflow run encaminhador.yml --ref main --repo ${{ github.repository }}
         env:
           GH_TOKEN: ${{ github.token }}
-name: Encaminhador 2F
-
-on:
-  schedule:
-    - cron: "*/10 * * * *"   # a cada 10 minutos
-  workflow_dispatch:          # botao "Run workflow" para rodar na hora
-
-concurrency:
-  group: encaminhador-2f
-  cancel-in-progress: false
-
-jobs:
-  encaminhar:
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-      - name: Verificar e encaminhar e-mails
-        run: python3 encaminhador.py
-        env:
-          # ====== EDITE AQUI ======
-          INICIO: "15/12/2026"          # so trata e-mails recebidos a partir das 00:00 (Brasilia) desta data
-          MODO_TESTE: "0"               # 1 = so conta, nao envia nada | 0 = funcionando de verdade
-          DIAS_ENTRE_RESPOSTAS: "7"     # mesmo remetente so recebe a resposta 1x a cada 7 dias (0 = sempre)
-          IMAP_PORTA: "993"
-          SMTP_PORTA: "465"
-          # ====== NAO EDITE (vem dos Secrets) ======
-          EMAIL_USUARIO: ${{ secrets.EMAIL_USUARIO }}
-          EMAIL_SENHA: ${{ secrets.EMAIL_SENHA }}
-          IMAP_SERVIDOR: ${{ secrets.IMAP_SERVIDOR }}
-          SMTP_SERVIDOR: ${{ secrets.SMTP_SERVIDOR }}
-          EMAIL_DESTINO: ${{ secrets.EMAIL_DESTINO }}
